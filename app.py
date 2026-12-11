@@ -28,12 +28,6 @@ st.markdown("""
         text-decoration: underline !important;
         font-weight: 600;
     }
-    section[data-testid="stSidebar"] code {
-        background-color: rgba(255, 255, 255, 0.14) !important;
-        color: #38BDF8 !important;
-        padding: 2px 6px;
-        border-radius: 6px;
-    }
     .hero-banner {
         background: linear-gradient(135deg, #0F172A 0%, #1D4ED8 60%, #0EA5E9 100%);
         padding: 1.8rem 2.2rem;
@@ -58,7 +52,6 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 DB_PATH = "auto_market.db"
-
 
 def init_db():
     conn = sqlite3.connect(DB_PATH)
@@ -90,12 +83,10 @@ def init_db():
 
     conn.close()
 
-
 def save_to_db(df, table_name, mode="append"):
     conn = sqlite3.connect(DB_PATH)
     df.to_sql(table_name, conn, if_exists=mode, index=False)
     conn.close()
-
 
 def load_from_db(table_name):
     conn = sqlite3.connect(DB_PATH)
@@ -103,9 +94,7 @@ def load_from_db(table_name):
     conn.close()
     return df
 
-
 init_db()
-
 
 def get_driver():
     opts = Options()
@@ -119,6 +108,140 @@ def get_driver():
         return webdriver.Chrome(service=Service("/usr/bin/chromedriver"), options=opts)
     return webdriver.Chrome(options=opts)
 
-
 def clean_dakar_auto(df):
-    if df.empty
+    if df.empty:
+        return df
+    df.columns = [col.strip() for col in df.columns]
+    df = df.drop_duplicates()
+    for col in ['year', 'price', 'mileage']:
+        df[col] = pd.to_numeric(df[col], errors='coerce')
+    if df['price'].isnull().any():
+        df['price'] = df['price'].fillna(df['price'].median())
+    if df['mileage'].isnull().any():
+        df['mileage'] = df['mileage'].fillna(df['mileage'].median())
+    if df['year'].isnull().any():
+        df['year'] = df['year'].fillna(df['year'].median()).astype(int)
+    return df.reset_index(drop=True)
+
+def clean_gaaraas(df):
+    if df.empty:
+        return df
+    df.columns = [col.strip() for col in df.columns]
+    df = df.drop_duplicates()
+    for col in ['price', 'mileage']:
+        df[col] = pd.to_numeric(df[col], errors='coerce')
+    if df['price'].isnull().any():
+        df['price'] = df['price'].fillna(df['price'].median())
+    if df['mileage'].isnull().any():
+        df['mileage'] = df['mileage'].fillna(df['mileage'].median())
+    return df.reset_index(drop=True)
+
+def scrape_dakar_auto(start_page, end_page, progress_bar):
+    driver = get_driver()
+    all_data = []
+    total_pages = end_page - start_page + 1
+    try:
+        for idx, page in enumerate(range(start_page, end_page + 1)):
+            driver.get(f"https://dakar-auto.com/senegal/voitures-4?&page={page}")
+            time.sleep(1.5)
+            containers = driver.find_elements(By.CSS_SELECTOR, 'div.listings-cards__list-item.mb-md-3.mb-3')
+            for container in containers:
+                try:
+                    parts = container.find_element(By.CSS_SELECTOR, 'h2 a').get_attribute('title').split()
+                    brand, model, year = parts[0], parts[1:-1][0], parts[-1]
+                except Exception:
+                    brand, model, year = None, None, None
+                try:
+                    condition = container.find_element(By.CSS_SELECTOR, 'small.badge.badge-pill.badge-primary.ml-2').text.split()[-1]
+                except Exception:
+                    condition = None
+                try:
+                    price = ''.join(container.find_element(By.CSS_SELECTOR, 'h3.listing-card__header__price.font-weight-bold.text-uppercase.mb-0').text.split()[:-2])
+                except Exception:
+                    price = None
+                try:
+                    mileage = container.find_element(By.CSS_SELECTOR, " .icon-road-perspective").find_element(By.XPATH, '../..').text.split()[0]
+                except Exception:
+                    mileage = None
+                try:
+                    transmission = container.find_element(By.CSS_SELECTOR, " .icon-gear-icon").find_element(By.XPATH, '../..').text
+                except Exception:
+                    transmission = None
+                try:
+                    fuel_type = container.find_element(By.CSS_SELECTOR, " .icon-fuel").find_element(By.XPATH, '../..').text
+                except Exception:
+                    fuel_type = None
+                try:
+                    owner = ' '.join(container.find_element(By.CSS_SELECTOR, 'p.time-author.m-0').text.split()[1:])
+                except Exception:
+                    owner = None
+                try:
+                    image_url = container.find_element(By.CSS_SELECTOR, 'img').get_attribute('src')
+                except Exception:
+                    image_url = None
+                try:
+                    raw_cat = container.find_element(By.CSS_SELECTOR, 'h4.listing-card__header__category.font-weight-lighter.mb-1').text
+                    vehile_category = raw_cat.replace(condition if condition else '', '').strip()
+                except Exception:
+                    vehile_category = None
+
+                all_data.append({
+                    'brand': brand, 'model': model, 'year': year, 'condition': condition,
+                    'price': price, 'mileage': mileage, 'transmission': transmission,
+                    'fuel_type': fuel_type, 'Owner': owner, 'image_url': image_url,
+                    'vehile_category': vehile_category
+                })
+            progress_bar.progress((idx + 1) / total_pages, text=f"Scraping Dakar-Auto: Page {page}/{end_page}")
+    finally:
+        driver.quit()
+    return pd.DataFrame(all_data)
+
+def scrape_gaaraas(start_page, end_page, progress_bar):
+    driver = get_driver()
+    all_data = []
+    total_pages = end_page - start_page + 1
+    try:
+        for idx, page in enumerate(range(start_page, end_page + 1)):
+            driver.get(f"https://www.gaaraas.com/fr/users/dakar-auto?page={page}")
+            time.sleep(1.5)
+            containers = driver.find_elements(By.CSS_SELECTOR, 'a.common-ad-card')
+            for container in containers:
+                try:
+                    parts = container.find_element(By.CSS_SELECTOR, 'div h4').text.split()
+                    year, brand, model = parts[0], parts[1:-1][0], parts[-1]
+                except Exception:
+                    brand, model, year = None, None, None
+                try:
+                    price = ''.join(container.find_element(By.CSS_SELECTOR, 'span.price').text.split())
+                except Exception:
+                    price = None
+                try:
+                    mileage = ''.join(container.find_element(By.CSS_SELECTOR, 'div.ad-vehicle-mileage').text.split()[1:][:-1])
+                except Exception:
+                    mileage = None
+                try:
+                    gearbox_type = container.find_element(
+                        By.CSS_SELECTOR,
+                        "img[src='https://gaaraas.com/assets/design/icons/transmission-xs-7c13fb8d43ee234f637f71d3910fc74ae8e558713ccb9fbdde19645bfb376907.svg']"
+                    ).find_element(By.XPATH, '..').text
+                except Exception:
+                    gearbox_type = None
+                try:
+                    region_of_sale = container.find_element(By.CSS_SELECTOR, "div.location").text
+                except Exception:
+                    region_of_sale = None
+
+                all_data.append({
+                    'brand': brand, 'model': model, 'year': year, 'price': price,
+                    'mileage': mileage, 'gearbox_type': gearbox_type, 'region_of_sale': region_of_sale
+                })
+            progress_bar.progress((idx + 1) / total_pages, text=f"Scraping Gaaraas: Page {page}/{end_page}")
+    finally:
+        driver.quit()
+    return pd.DataFrame(all_data)
+
+def render_kpi(col, label, value, accent=""):
+    col.markdown(f"""
+        <div class="kpi-card">
+            <div class="kpi-label">{label}</div>
+            <div class="kpi-value">{value}</div>
