@@ -53,6 +53,7 @@ st.markdown("""
 
 DB_PATH = "auto_market.db"
 
+
 def init_db():
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
@@ -71,22 +72,26 @@ def init_db():
     ''')
     conn.commit()
 
-    if c.execute("SELECT COUNT(*) FROM dakar_auto_table").fetchone()[0] == 0 and os.path.exists("data/dakar_auto_scraped-db.csv"):
+    has_df1 = c.execute("SELECT COUNT(*) FROM dakar_auto_table").fetchone()[0] > 0
+    if not has_df1 and os.path.exists("data/dakar_auto_scraped-db.csv"):
         df1 = pd.read_csv("data/dakar_auto_scraped-db.csv")
         df1.columns = [col.strip() for col in df1.columns]
         df1.to_sql("dakar_auto_table", conn, if_exists="replace", index=False)
 
-    if c.execute("SELECT COUNT(*) FROM gaaraas_table").fetchone()[0] == 0 and os.path.exists("data/gaaraas_scraped2_db.csv"):
+    has_df2 = c.execute("SELECT COUNT(*) FROM gaaraas_table").fetchone()[0] > 0
+    if not has_df2 and os.path.exists("data/gaaraas_scraped2_db.csv"):
         df2 = pd.read_csv("data/gaaraas_scraped2_db.csv")
         df2.columns = [col.strip() for col in df2.columns]
         df2.to_sql("gaaraas_table", conn, if_exists="replace", index=False)
 
     conn.close()
 
+
 def save_to_db(df, table_name, mode="append"):
     conn = sqlite3.connect(DB_PATH)
     df.to_sql(table_name, conn, if_exists=mode, index=False)
     conn.close()
+
 
 def load_from_db(table_name):
     conn = sqlite3.connect(DB_PATH)
@@ -94,7 +99,9 @@ def load_from_db(table_name):
     conn.close()
     return df
 
+
 init_db()
+
 
 def get_driver():
     opts = Options()
@@ -107,6 +114,7 @@ def get_driver():
         opts.binary_location = "/usr/bin/chromium"
         return webdriver.Chrome(service=Service("/usr/bin/chromedriver"), options=opts)
     return webdriver.Chrome(options=opts)
+
 
 def clean_dakar_auto(df):
     if df.empty:
@@ -123,6 +131,7 @@ def clean_dakar_auto(df):
         df['year'] = df['year'].fillna(df['year'].median()).astype(int)
     return df.reset_index(drop=True)
 
+
 def clean_gaaraas(df):
     if df.empty:
         return df
@@ -136,6 +145,7 @@ def clean_gaaraas(df):
         df['mileage'] = df['mileage'].fillna(df['mileage'].median())
     return df.reset_index(drop=True)
 
+
 def scrape_dakar_auto(start_page, end_page, progress_bar):
     driver = get_driver()
     all_data = []
@@ -144,21 +154,9 @@ def scrape_dakar_auto(start_page, end_page, progress_bar):
         for idx, page in enumerate(range(start_page, end_page + 1)):
             driver.get(f"https://dakar-auto.com/senegal/voitures-4?&page={page}")
             time.sleep(1.5)
-            containers = driver.find_elements(By.CSS_SELECTOR, 'div.listings-cards__list-item.mb-md-3.mb-3')
+            containers = driver.find_elements(
+                By.CSS_SELECTOR, 'div.listings-cards__list-item.mb-md-3.mb-3'
+            )
             for container in containers:
                 try:
-                    parts = container.find_element(By.CSS_SELECTOR, 'h2 a').get_attribute('title').split()
-                    brand, model, year = parts[0], parts[1:-1][0], parts[-1]
-                except Exception:
-                    brand, model, year = None, None, None
-                try:
-                    condition = container.find_element(By.CSS_SELECTOR, 'small.badge.badge-pill.badge-primary.ml-2').text.split()[-1]
-                except Exception:
-                    condition = None
-                try:
-                    price = ''.join(container.find_element(By.CSS_SELECTOR, 'h3.listing-card__header__price.font-weight-bold.text-uppercase.mb-0').text.split()[:-2])
-                except Exception:
-                    price = None
-                try:
-                    mileage = container.find_element(By.CSS_SELECTOR, " .icon-road-perspective").find_element(By.XPATH, '../..').text.split()[0]
-                except Exception:
+                    title_el = container
