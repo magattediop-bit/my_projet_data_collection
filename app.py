@@ -48,7 +48,6 @@ st.markdown("""
 
 DB_PATH = "auto_market.db"
 
-
 def init_db():
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
@@ -79,12 +78,10 @@ def init_db():
 
     conn.close()
 
-
 def save_to_db(df, table_name, mode="append"):
     conn = sqlite3.connect(DB_PATH)
     df.to_sql(table_name, conn, if_exists=mode, index=False)
     conn.close()
-
 
 def load_from_db(table_name):
     conn = sqlite3.connect(DB_PATH)
@@ -92,9 +89,7 @@ def load_from_db(table_name):
     conn.close()
     return df
 
-
 init_db()
-
 
 def get_driver():
     opts = Options()
@@ -107,7 +102,6 @@ def get_driver():
         opts.binary_location = "/usr/bin/chromium"
         return webdriver.Chrome(service=Service("/usr/bin/chromedriver"), options=opts)
     return webdriver.Chrome(options=opts)
-
 
 def clean_dakar_auto(df):
     if df.empty:
@@ -124,7 +118,6 @@ def clean_dakar_auto(df):
         df['year'] = df['year'].fillna(df['year'].median()).astype(int)
     return df.reset_index(drop=True)
 
-
 def clean_gaaraas(df):
     if df.empty:
         return df
@@ -138,7 +131,6 @@ def clean_gaaraas(df):
         df['mileage'] = df['mileage'].fillna(df['mileage'].median())
     return df.reset_index(drop=True)
 
-
 def scrape_dakar_auto(start_page, end_page, progress_bar):
     driver = get_driver()
     all_data = []
@@ -147,9 +139,7 @@ def scrape_dakar_auto(start_page, end_page, progress_bar):
         for idx, page in enumerate(range(start_page, end_page + 1)):
             driver.get(f"https://dakar-auto.com/senegal/voitures-4?&page={page}")
             time.sleep(1.5)
-            containers = driver.find_elements(
-                By.CSS_SELECTOR, 'div.listings-cards__list-item.mb-md-3.mb-3'
-            )
+            containers = driver.find_elements(By.CSS_SELECTOR, 'div.listings-cards__list-item.mb-md-3.mb-3')
             for container in containers:
                 try:
                     parts = container.find_element(By.CSS_SELECTOR, 'h2 a').get_attribute('title').split()
@@ -157,20 +147,15 @@ def scrape_dakar_auto(start_page, end_page, progress_bar):
                 except Exception:
                     brand, model, year = None, None, None
                 try:
-                    cond_el = container.find_element(By.CSS_SELECTOR, 'small.badge.badge-pill.badge-primary.ml-2')
-                    condition = cond_el.text.split()[-1]
+                    condition = container.find_element(By.CSS_SELECTOR, 'small.badge.badge-pill.badge-primary.ml-2').text.split()[-1]
                 except Exception:
                     condition = None
                 try:
-                    price_el = container.find_element(
-                        By.CSS_SELECTOR, 'h3.listing-card__header__price.font-weight-bold.text-uppercase.mb-0'
-                    )
-                    price = ''.join(price_el.text.split()[:-2])
+                    price = ''.join(container.find_element(By.CSS_SELECTOR, 'h3.listing-card__header__price.font-weight-bold.text-uppercase.mb-0').text.split()[:-2])
                 except Exception:
                     price = None
                 try:
-                    mileage_el = container.find_element(By.CSS_SELECTOR, " .icon-road-perspective").find_element(By.XPATH, '../..')
-                    mileage = mileage_el.text.split()[0]
+                    mileage = container.find_element(By.CSS_SELECTOR, " .icon-road-perspective").find_element(By.XPATH, '../..').text.split()[0]
                 except Exception:
                     mileage = None
                 try:
@@ -190,9 +175,7 @@ def scrape_dakar_auto(start_page, end_page, progress_bar):
                 except Exception:
                     image_url = None
                 try:
-                    raw_cat = container.find_element(
-                        By.CSS_SELECTOR, 'h4.listing-card__header__category.font-weight-lighter.mb-1'
-                    ).text
+                    raw_cat = container.find_element(By.CSS_SELECTOR, 'h4.listing-card__header__category.font-weight-lighter.mb-1').text
                     vehile_category = raw_cat.replace(condition if condition else '', '').strip()
                 except Exception:
                     vehile_category = None
@@ -207,7 +190,6 @@ def scrape_dakar_auto(start_page, end_page, progress_bar):
     finally:
         driver.quit()
     return pd.DataFrame(all_data)
-
 
 def scrape_gaaraas(start_page, end_page, progress_bar):
     driver = get_driver()
@@ -233,8 +215,10 @@ def scrape_gaaraas(start_page, end_page, progress_bar):
                 except Exception:
                     mileage = None
                 try:
-                    icon_sel = "img[src='https://gaaraas.com/assets/design/icons/transmission-xs-7c13fb8d43ee234f637f71d3910fc74ae8e558713ccb9fbdde19645bfb376907.svg']"
-                    gearbox_type = container.find_element(By.CSS_SELECTOR, icon_sel).find_element(By.XPATH, '..').text
+                    gearbox_type = container.find_element(
+                        By.CSS_SELECTOR,
+                        "img[src='https://gaaraas.com/assets/design/icons/transmission-xs-7c13fb8d43ee234f637f71d3910fc74ae8e558713ccb9fbdde19645bfb376907.svg']"
+                    ).find_element(By.XPATH, '..').text
                 except Exception:
                     gearbox_type = None
                 try:
@@ -251,7 +235,6 @@ def scrape_gaaraas(start_page, end_page, progress_bar):
         driver.quit()
     return pd.DataFrame(all_data)
 
-
 def render_kpi(col, label, value, accent=""):
     col.markdown(f"""
         <div class="kpi-card">
@@ -260,7 +243,6 @@ def render_kpi(col, label, value, accent=""):
             <div class="kpi-accent">{accent}</div>
         </div>
     """, unsafe_allow_html=True)
-
 
 with st.sidebar:
     st.markdown("## 🚘 AutoData Senegal")
@@ -326,10 +308,7 @@ if menu == "📊 Analytics Dashboard":
             with c1:
                 top_b = fdf['brand'].value_counts().head(10).reset_index()
                 top_b.columns = ['Brand', 'Count']
-                fig1 = px.bar(
-                    top_b, x='Count', y='Brand', orientation='h',
-                    title="Top 10 Most Listed Brands", color='Count', color_continuous_scale='Blues'
-                )
+                fig1 = px.bar(top_b, x='Count', y='Brand', orientation='h', title="Top 10 Most Listed Brands", color='Count', color_continuous_scale='Blues')
                 fig1.update_layout(yaxis={'categoryorder': 'total ascending'}, plot_bgcolor='white', paper_bgcolor='white')
                 st.plotly_chart(fig1, use_container_width=True)
 
@@ -356,10 +335,7 @@ if menu == "📊 Analytics Dashboard":
                 st.plotly_chart(fig4, use_container_width=True)
 
             p_clean = fdf[fdf['price'] <= 80_000_000]
-            fig5 = px.histogram(
-                p_clean, x='price', nbins=40,
-                title="Price Distribution (Vehicles ≤ 80M FCFA)", labels={'price': 'Price (FCFA)'}
-            )
+            fig5 = px.histogram(p_clean, x='price', nbins=40, title="Price Distribution (Vehicles ≤ 80M FCFA)", labels={'price': 'Price (FCFA)'})
             fig5.update_layout(plot_bgcolor='white', paper_bgcolor='white')
             st.plotly_chart(fig5, use_container_width=True)
 
@@ -396,10 +372,7 @@ if menu == "📊 Analytics Dashboard":
             with c1:
                 top_b2 = fdf2['brand'].value_counts().head(10).reset_index()
                 top_b2.columns = ['Brand', 'Count']
-                fig1 = px.bar(
-                    top_b2, x='Count', y='Brand', orientation='h',
-                    title="Top 10 Brands on Gaaraas", color='Count', color_continuous_scale='Teal'
-                )
+                fig1 = px.bar(top_b2, x='Count', y='Brand', orientation='h', title="Top 10 Brands on Gaaraas", color='Count', color_continuous_scale='Teal')
                 fig1.update_layout(yaxis={'categoryorder': 'total ascending'}, plot_bgcolor='white', paper_bgcolor='white')
                 st.plotly_chart(fig1, use_container_width=True)
 
@@ -419,10 +392,7 @@ if menu == "📊 Analytics Dashboard":
                 st.plotly_chart(fig3, use_container_width=True)
 
             with c4:
-                fig4 = px.scatter(
-                    fdf2, x='mileage', y='price', color='brand',
-                    hover_data=['model', 'year'], title="Price vs. Mileage Correlation by Brand"
-                )
+                fig4 = px.scatter(fdf2, x='mileage', y='price', color='brand', hover_data=['model', 'year'], title="Price vs. Mileage Correlation by Brand")
                 fig4.update_layout(plot_bgcolor='white', paper_bgcolor='white')
                 st.plotly_chart(fig4, use_container_width=True)
 
@@ -459,12 +429,7 @@ elif menu == "🕷️ Live Selenium Scraper":
                 save_to_db(cleaned_scraped, table_name, mode=db_mode)
                 st.success(f"Done! Scraped {len(raw_scraped)} raw records → Cleaned to {len(cleaned_scraped)} rows → Saved into `{table_name}`.")
                 st.dataframe(cleaned_scraped, use_container_width=True)
-                st.download_button(
-                    "📥 Download Cleaned Dataset (CSV)",
-                    cleaned_scraped.to_csv(index=False).encode('utf-8'),
-                    f"{table_name}_cleaned.csv",
-                    "text/csv"
-                )
+                st.download_button("📥 Download Cleaned Dataset (CSV)", cleaned_scraped.to_csv(index=False).encode('utf-8'), f"{table_name}_cleaned.csv", "text/csv")
             else:
                 st.warning("No listings were extracted for the selected page range.")
         except Exception as e:
@@ -485,24 +450,14 @@ elif menu == "📦 Raw Data (Web Scraper)":
             render_kpi(c2, "Raw Columns", f"{len(df_raw1.columns)}", "Original extension fields")
             st.write("")
             st.dataframe(df_raw1.head(100), use_container_width=True)
-            st.download_button(
-                "⬇️ Download Dakar-Auto Raw CSV",
-                df_raw1.to_csv(index=False).encode('utf-8'),
-                "dakar_auto_webscraper_raw.csv",
-                "text/csv"
-            )
+            st.download_button("⬇️ Download Dakar-Auto Raw CSV", df_raw1.to_csv(index=False).encode('utf-8'), "dakar_auto_webscraper_raw.csv", "text/csv")
         else:
             st.info("Place `dakar_auto_webscraper.csv` inside the `data/` folder or upload it below:")
             up1 = st.file_uploader("Upload Dakar-Auto Raw CSV", type=["csv"], key="raw1")
             if up1:
                 df_raw1 = pd.read_csv(up1)
                 st.dataframe(df_raw1.head(100), use_container_width=True)
-                st.download_button(
-                    "⬇️ Download Dakar-Auto Raw CSV",
-                    df_raw1.to_csv(index=False).encode('utf-8'),
-                    "dakar_auto_webscraper_raw.csv",
-                    "text/csv"
-                )
+                st.download_button("⬇️ Download Dakar-Auto Raw CSV", df_raw1.to_csv(index=False).encode('utf-8'), "dakar_auto_webscraper_raw.csv", "text/csv")
 
     with tab2:
         raw_path_2 = "data/gaaraas-com_projet.csv"
@@ -513,24 +468,14 @@ elif menu == "📦 Raw Data (Web Scraper)":
             render_kpi(c2, "Raw Columns", f"{len(df_raw2.columns)}", "Original extension fields")
             st.write("")
             st.dataframe(df_raw2.head(100), use_container_width=True)
-            st.download_button(
-                "⬇️ Download Gaaraas Raw CSV",
-                df_raw2.to_csv(index=False).encode('utf-8'),
-                "gaaraas_webscraper_raw.csv",
-                "text/csv"
-            )
+            st.download_button("⬇️ Download Gaaraas Raw CSV", df_raw2.to_csv(index=False).encode('utf-8'), "gaaraas_webscraper_raw.csv", "text/csv")
         else:
             st.info("Place `gaaraas-com_projet.csv` inside the `data/` folder or upload it below:")
             up2 = st.file_uploader("Upload Gaaraas Raw CSV", type=["csv"], key="raw2")
             if up2:
                 df_raw2 = pd.read_csv(up2)
                 st.dataframe(df_raw2.head(100), use_container_width=True)
-                st.download_button(
-                    "⬇️ Download Gaaraas Raw CSV",
-                    df_raw2.to_csv(index=False).encode('utf-8'),
-                    "gaaraas_webscraper_raw.csv",
-                    "text/csv"
-                )
+                st.download_button("⬇️ Download Gaaraas Raw CSV", df_raw2.to_csv(index=False).encode('utf-8'), "gaaraas_webscraper_raw.csv", "text/csv")
 
 elif menu == "🗄️ SQLite Database":
     st.subheader("🗄️ Connected SQLite Database (`auto_market.db`)")
@@ -545,12 +490,7 @@ elif menu == "🗄️ SQLite Database":
 
     st.write("")
     st.dataframe(df_sql.head(250), use_container_width=True)
-    st.download_button(
-        f"📥 Export `{table_choice}` as CSV",
-        df_sql.to_csv(index=False).encode('utf-8'),
-        f"{table_choice}.csv",
-        "text/csv"
-    )
+    st.download_button(f"📥 Export `{table_choice}` as CSV", df_sql.to_csv(index=False).encode('utf-8'), f"{table_choice}.csv", "text/csv")
 
 elif menu == "📝 Evaluation Forms":
     st.subheader("📝 Application Evaluation Forms")
