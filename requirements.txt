@@ -3,5 +3,4 @@ pandas
 plotly
 selenium
 webdriver-manager
-chromium
-chromium-driver
+
