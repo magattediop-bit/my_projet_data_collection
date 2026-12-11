@@ -98,17 +98,4 @@ def save_to_db(df, table_name, mode="append"):
 
 
 def load_from_db(table_name):
-    conn = sqlite3.connect(DB_PATH)
-    df = pd.read_sql_query(f"SELECT * FROM {table_name}", conn)
-    conn.close()
-    return df
-
-
-init_db()
-
-
-def get_driver():
-    opts = Options()
-    opts.add_argument("--headless")
-    opts.add_argument("--no-sandbox")
-    opts.add_argument("--disable-dev-shm-
+    conn =
