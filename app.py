@@ -1,5 +1,4 @@
 import os
-import shutil
 import sqlite3
 import time
 import pandas as pd
@@ -47,9 +46,6 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# ==========================================
-# DATABASE INITIALIZATION (SQLite)
-# ==========================================
 DB_PATH = "auto_market.db"
 
 def init_db():
@@ -95,24 +91,16 @@ def load_from_db(table_name):
 
 init_db()
 
-# ==========================================
-# SELENIUM DRIVER & CLEANING PIPELINE
-# ==========================================
 def get_driver():
     opts = Options()
-    opts.add_argument("--headless=new")
+    opts.add_argument("--headless")
     opts.add_argument("--no-sandbox")
     opts.add_argument("--disable-dev-shm-usage")
     opts.add_argument("--disable-gpu")
     opts.add_argument("--window-size=1920,1080")
-
-    chromium_path = shutil.which("chromium") or shutil.which("chromium-browser")
-    driver_path = shutil.which("chromedriver")
-
-    if chromium_path and driver_path:
-        opts.binary_location = chromium_path
-        return webdriver.Chrome(service=Service(driver_path), options=opts)
-
+    if os.path.exists("/usr/bin/chromium"):
+        opts.binary_location = "/usr/bin/chromium"
+        return webdriver.Chrome(service=Service("/usr/bin/chromedriver"), options=opts)
     return webdriver.Chrome(options=opts)
 
 def clean_dakar_auto(df):
@@ -256,9 +244,6 @@ def render_kpi(col, label, value, accent=""):
         </div>
     """, unsafe_allow_html=True)
 
-# ==========================================
-# SIDEBAR & HERO BANNER
-# ==========================================
 with st.sidebar:
     st.markdown("## 🚘 AutoData Senegal")
     st.caption("Final Exam Project • Data Collection")
@@ -286,9 +271,6 @@ st.markdown("""
     </div>
 """, unsafe_allow_html=True)
 
-# ==========================================
-# MODULE 1: ANALYTICS DASHBOARD
-# ==========================================
 if menu == "📊 Analytics Dashboard":
     dash_source = st.radio("Select Market Dataset:", ["Source 1 — Dakar-Auto", "Source 2 — Gaaraas"], horizontal=True)
 
@@ -383,4 +365,165 @@ if menu == "📊 Analytics Dashboard":
             render_kpi(k1, "Total Listings", f"{len(fdf2):,}", "Gaaraas source")
             render_kpi(k2, "Median Price", f"{fdf2['price'].median():,.0f} F", "FCFA market median")
             render_kpi(k3, "Median Mileage", f"{fdf2['mileage'].median():,.0f} km", "Odometer median")
-            render_kpi
+            render_kpi(k4, "Sale Regions", f"{fdf2['region_of_sale'].nunique()}", "Geographic coverage")
+
+            st.write("")
+            c1, c2 = st.columns(2)
+            with c1:
+                top_b2 = fdf2['brand'].value_counts().head(10).reset_index()
+                top_b2.columns = ['Brand', 'Count']
+                fig1 = px.bar(top_b2, x='Count', y='Brand', orientation='h', title="Top 10 Brands on Gaaraas", color='Count', color_continuous_scale='Teal')
+                fig1.update_layout(yaxis={'categoryorder': 'total ascending'}, plot_bgcolor='white', paper_bgcolor='white')
+                st.plotly_chart(fig1, use_container_width=True)
+
+            with c2:
+                gb_c = fdf2['gearbox_type'].value_counts().reset_index()
+                gb_c.columns = ['Gearbox Type', 'Count']
+                fig2 = px.pie(gb_c, names='Gearbox Type', values='Count', title="Gearbox Type Share", hole=0.45)
+                fig2.update_layout(paper_bgcolor='white')
+                st.plotly_chart(fig2, use_container_width=True)
+
+            c3, c4 = st.columns(2)
+            with c3:
+                reg_c = fdf2['region_of_sale'].value_counts().reset_index()
+                reg_c.columns = ['Region', 'Count']
+                fig3 = px.bar(reg_c, x='Region', y='Count', title="Listings by Region of Sale", color='Region')
+                fig3.update_layout(plot_bgcolor='white', paper_bgcolor='white', showlegend=False)
+                st.plotly_chart(fig3, use_container_width=True)
+
+            with c4:
+                fig4 = px.scatter(fdf2, x='mileage', y='price', color='brand', hover_data=['model', 'year'], title="Price vs. Mileage Correlation by Brand")
+                fig4.update_layout(plot_bgcolor='white', paper_bgcolor='white')
+                st.plotly_chart(fig4, use_container_width=True)
+
+elif menu == "🕷️ Live Selenium Scraper":
+    st.subheader("🕷️ Multi-Page Web Scraping (Selenium Only)")
+    st.write("Extract live listings across multiple pages, clean missing/duplicate entries automatically, and persist results into SQLite.")
+
+    col1, col2, col3 = st.columns([2, 1, 1])
+    with col1:
+        source_choice = st.selectbox("Target Website:", ["Source 1 — Dakar-Auto (dakar-auto.com)", "Source 2 — Gaaraas (gaaraas.com)"])
+    with col2:
+        start_page = st.number_input("Start Page", min_value=1, max_value=2780, value=1)
+    with col3:
+        max_p = 2780 if "Dakar-Auto" in source_choice else 100
+        end_page = st.number_input("End Page", min_value=start_page, max_value=max_p, value=min(start_page + 1, max_p))
+
+    save_mode = st.radio("SQLite Storage Strategy:", ["Append new rows to SQL table", "Replace SQL table with new scrape"], horizontal=True)
+
+    if st.button("🚀 Launch Selenium Scraper", type="primary"):
+        progress_bar = st.progress(0, text="Starting headless Chrome WebDriver...")
+        try:
+            if "Dakar-Auto" in source_choice:
+                raw_scraped = scrape_dakar_auto(start_page, end_page, progress_bar)
+                cleaned_scraped = clean_dakar_auto(raw_scraped)
+                table_name = "dakar_auto_table"
+            else:
+                raw_scraped = scrape_gaaraas(start_page, end_page, progress_bar)
+                cleaned_scraped = clean_gaaraas(raw_scraped)
+                table_name = "gaaraas_table"
+
+            progress_bar.empty()
+            if not cleaned_scraped.empty:
+                db_mode = "append" if "Append" in save_mode else "replace"
+                save_to_db(cleaned_scraped, table_name, mode=db_mode)
+                st.success(f"Done! Scraped {len(raw_scraped)} raw records → Cleaned to {len(cleaned_scraped)} rows → Saved into `{table_name}`.")
+                st.dataframe(cleaned_scraped, use_container_width=True)
+                st.download_button("📥 Download Cleaned Dataset (CSV)", cleaned_scraped.to_csv(index=False).encode('utf-8'), f"{table_name}_cleaned.csv", "text/csv")
+            else:
+                st.warning("No listings were extracted for the selected page range.")
+        except Exception as e:
+            progress_bar.empty()
+            st.error(f"Scraping error: {e}")
+
+elif menu == "📦 Raw Data (Web Scraper)":
+    st.subheader("📦 Uncleaned Datasets Collected via Web Scraper (No-Code Extension)")
+    st.write("Preview and download the raw, uncleaned CSV files exported directly from the Chrome Web Scraper extension.")
+
+    tab1, tab2 = st.tabs(["🚘 Source 1 — Dakar-Auto (Raw)", "🚘 Source 2 — Gaaraas (Raw)"])
+    with tab1:
+        raw_path_1 = "data/dakar_auto_webscraper.csv"
+        if os.path.exists(raw_path_1):
+            df_raw1 = pd.read_csv(raw_path_1)
+            c1, c2 = st.columns(2)
+            render_kpi(c1, "Raw Rows", f"{len(df_raw1):,}", "Uncleaned Web Scraper output")
+            render_kpi(c2, "Raw Columns", f"{len(df_raw1.columns)}", "Original extension fields")
+            st.write("")
+            st.dataframe(df_raw1.head(100), use_container_width=True)
+            st.download_button("⬇️ Download Dakar-Auto Raw CSV", df_raw1.to_csv(index=False).encode('utf-8'), "dakar_auto_webscraper_raw.csv", "text/csv")
+        else:
+            st.info("Place `dakar_auto_webscraper.csv` inside the `data/` folder or upload it below:")
+            up1 = st.file_uploader("Upload Dakar-Auto Raw CSV", type=["csv"], key="raw1")
+            if up1:
+                df_raw1 = pd.read_csv(up1)
+                st.dataframe(df_raw1.head(100), use_container_width=True)
+                st.download_button("⬇️ Download Dakar-Auto Raw CSV", df_raw1.to_csv(index=False).encode('utf-8'), "dakar_auto_webscraper_raw.csv", "text/csv")
+
+    with tab2:
+        raw_path_2 = "data/gaaraas-com_projet.csv"
+        if os.path.exists(raw_path_2):
+            df_raw2 = pd.read_csv(raw_path_2)
+            c1, c2 = st.columns(2)
+            render_kpi(c1, "Raw Rows", f"{len(df_raw2):,}", "Uncleaned Web Scraper output")
+            render_kpi(c2, "Raw Columns", f"{len(df_raw2.columns)}", "Original extension fields")
+            st.write("")
+            st.dataframe(df_raw2.head(100), use_container_width=True)
+            st.download_button("⬇️ Download Gaaraas Raw CSV", df_raw2.to_csv(index=False).encode('utf-8'), "gaaraas_webscraper_raw.csv", "text/csv")
+        else:
+            st.info("Place `gaaraas-com_projet.csv` inside the `data/` folder or upload it below:")
+            up2 = st.file_uploader("Upload Gaaraas Raw CSV", type=["csv"], key="raw2")
+            if up2:
+                df_raw2 = pd.read_csv(up2)
+                st.dataframe(df_raw2.head(100), use_container_width=True)
+                st.download_button("⬇️ Download Gaaraas Raw CSV", df_raw2.to_csv(index=False).encode('utf-8'), "gaaraas_webscraper_raw.csv", "text/csv")
+
+elif menu == "🗄️ SQLite Database":
+    st.subheader("🗄️ Connected SQLite Database (`auto_market.db`)")
+    st.write("Inspect structured SQL tables storing the cleaned datasets for both sources.")
+
+    table_choice = st.selectbox("Select Database Table:", ["dakar_auto_table", "gaaraas_table"])
+    df_sql = load_from_db(table_choice)
+
+    k1, k2 = st.columns(2)
+    render_kpi(k1, "Stored Records", f"{len(df_sql):,}", f"Table: {table_choice}")
+    render_kpi(k2, "Schema Fields", f"{len(df_sql.columns)}", ", ".join(df_sql.columns[:4]) + "...")
+
+    st.write("")
+    st.dataframe(df_sql.head(250), use_container_width=True)
+    st.download_button(f"📥 Export `{table_choice}` as CSV", df_sql.to_csv(index=False).encode('utf-8'), f"{table_choice}.csv", "text/csv")
+
+elif menu == "📝 Evaluation Forms":
+    st.subheader("📝 Application Evaluation Forms")
+    st.write("Submit your feedback on this application via **Google Forms** or **KoboToolbox**.")
+
+    GOOGLE_FORM_URL = "https://docs.google.com/forms/d/e/1FAIpQLSe-AYlYak2u-WriqE4_UCFCEh1PkwUACHGxx51qfhseV-Gj8Q/viewform?usp=sharing&ouid=103597857546016356356"
+    KOBO_FORM_URL = "https://ee.kobotoolbox.org/x/qzufqA9J"
+
+    c1, c2 = st.columns(2)
+    with c1:
+        st.markdown(f"""
+            <div class="kpi-card">
+                <div class="kpi-label">Option 1 • Google Forms</div>
+                <div class="kpi-value" style="font-size:1.25rem;">Google Evaluation Form</div>
+                <div class="kpi-accent" style="margin-top:8px;">
+                    <a href="{GOOGLE_FORM_URL}" target="_blank" style="text-decoration:none; font-weight:700; color:#1D4ED8;">↗ Open in a new browser tab</a>
+                </div>
+            </div>
+        """, unsafe_allow_html=True)
+    with c2:
+        st.markdown(f"""
+            <div class="kpi-card">
+                <div class="kpi-label">Option 2 • KoboToolbox</div>
+                <div class="kpi-value" style="font-size:1.25rem;">Kobo Evaluation Form</div>
+                <div class="kpi-accent" style="margin-top:8px;">
+                    <a href="{KOBO_FORM_URL}" target="_blank" style="text-decoration:none; font-weight:700; color:#0284C7;">↗ Open in a new browser tab</a>
+                </div>
+            </div>
+        """, unsafe_allow_html=True)
+
+    st.write("")
+    form_tab1, form_tab2 = st.tabs(["📋 Google Forms (Embedded)", "📋 KoboToolbox (Embedded)"])
+    with form_tab1:
+        st.components.v1.iframe(GOOGLE_FORM_URL, height=820, scrolling=True)
+    with form_tab2:
+        st.components.v1.iframe(KOBO_FORM_URL, height=820, scrolling=True)
