@@ -28,17 +28,13 @@ st.markdown("""
         text-decoration: underline !important;
         font-weight: 600;
     }
-    section[data-testid="stSidebar"] [data-testid="stRadio"] > label p {
-        font-size: 1.05rem !important;
-        font-weight: 800 !important;
-        letter-spacing: 0.05em;
-        margin-bottom: 0.5rem;
+    section[data-testid="stSidebar"] div[role="radiogroup"] label {
+        padding: 0.45rem 0 !important;
     }
-    section[data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label {
-        padding: 0.35rem 0 !important;
-    }
-    section[data-testid="stSidebar"] [data-testid="stRadio"] div[role="radiogroup"] label p {
-        font-size: 1.15rem !important;
+    section[data-testid="stSidebar"] div[role="radiogroup"] label div[data-testid="stMarkdownContainer"] p,
+    section[data-testid="stSidebar"] div[role="radiogroup"] label p,
+    section[data-testid="stSidebar"] div[role="radiogroup"] label span {
+        font-size: 1.2rem !important;
         font-weight: 600 !important;
     }
     .hero-banner {
@@ -63,3 +59,175 @@ st.markdown("""
     .kpi-accent { font-size: 0.78rem; color: #0284C7; margin-top: 0.2rem; }
 </style>
 """, unsafe_allow_html=True)
+
+DB_PATH = "auto_market.db"
+
+
+def init_db():
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS dakar_auto_table (
+            brand TEXT, model TEXT, year INTEGER, condition TEXT,
+            price REAL, mileage REAL, transmission TEXT, fuel_type TEXT,
+            Owner TEXT, image_url TEXT, vehile_category TEXT
+        )
+    ''')
+    c.execute('''
+        CREATE TABLE IF NOT EXISTS gaaraas_table (
+            brand TEXT, model TEXT, year TEXT, price REAL,
+            mileage REAL, gearbox_type TEXT, region_of_sale TEXT
+        )
+    ''')
+    conn.commit()
+
+    has_df1 = c.execute("SELECT COUNT(*) FROM dakar_auto_table").fetchone()[0] > 0
+    if not has_df1 and os.path.exists("data/dakar_auto_scraped-db.csv"):
+        df1 = pd.read_csv("data/dakar_auto_scraped-db.csv")
+        df1.columns = [col.strip() for col in df1.columns]
+        df1.to_sql("dakar_auto_table", conn, if_exists="replace", index=False)
+
+    has_df2 = c.execute("SELECT COUNT(*) FROM gaaraas_table").fetchone()[0] > 0
+    if not has_df2 and os.path.exists("data/gaaraas_scraped2_db.csv"):
+        df2 = pd.read_csv("data/gaaraas_scraped2_db.csv")
+        df2.columns = [col.strip() for col in df2.columns]
+        df2.to_sql("gaaraas_table", conn, if_exists="replace", index=False)
+
+    conn.close()
+
+
+def save_to_db(df, table_name, mode="append"):
+    conn = sqlite3.connect(DB_PATH)
+    df.to_sql(table_name, conn, if_exists=mode, index=False)
+    conn.close()
+
+
+def load_from_db(table_name):
+    conn = sqlite3.connect(DB_PATH)
+    df = pd.read_sql_query(f"SELECT * FROM {table_name}", conn)
+    conn.close()
+    return df
+
+
+init_db()
+
+
+def get_driver():
+    opts = Options()
+    opts.add_argument("--headless")
+    opts.add_argument("--no-sandbox")
+    opts.add_argument("--disable-dev-shm-usage")
+    opts.add_argument("--disable-gpu")
+    opts.add_argument("--window-size=1920,1080")
+    if os.path.exists("/usr/bin/chromium"):
+        opts.binary_location = "/usr/bin/chromium"
+        return webdriver.Chrome(service=Service("/usr/bin/chromedriver"), options=opts)
+    return webdriver.Chrome(options=opts)
+
+
+def clean_dakar_auto(df):
+    if df.empty:
+        return df
+    df.columns = [col.strip() for col in df.columns]
+    df = df.drop_duplicates()
+    for col in ['year', 'price', 'mileage']:
+        df[col] = pd.to_numeric(df[col], errors='coerce')
+    if df['price'].isnull().any():
+        df['price'] = df['price'].fillna(df['price'].median())
+    if df['mileage'].isnull().any():
+        df['mileage'] = df['mileage'].fillna(df['mileage'].median())
+    if df['year'].isnull().any():
+        df['year'] = df['year'].fillna(df['year'].median()).astype(int)
+    return df.reset_index(drop=True)
+
+
+def clean_gaaraas(df):
+    if df.empty:
+        return df
+    df.columns = [col.strip() for col in df.columns]
+    df = df.drop_duplicates()
+    for col in ['price', 'mileage']:
+        df[col] = pd.to_numeric(df[col], errors='coerce')
+    if df['price'].isnull().any():
+        df['price'] = df['price'].fillna(df['price'].median())
+    if df['mileage'].isnull().any():
+        df['mileage'] = df['mileage'].fillna(df['mileage'].median())
+    return df.reset_index(drop=True)
+
+
+def scrape_dakar_auto(start_page, end_page, progress_bar):
+    driver = get_driver()
+    all_data = []
+    total_pages = end_page - start_page + 1
+    try:
+        for idx, page in enumerate(range(start_page, end_page + 1)):
+            driver.get(f"https://dakar-auto.com/senegal/voitures-4?&page={page}")
+            time.sleep(1.5)
+            containers = driver.find_elements(
+                By.CSS_SELECTOR, 'div.listings-cards__list-item.mb-md-3.mb-3'
+            )
+            for container in containers:
+                try:
+                    title_el = container.find_element(By.CSS_SELECTOR, 'h2 a')
+                    parts = title_el.get_attribute('title').split()
+                    brand, model, year = parts[0], parts[1:-1][0], parts[-1]
+                except Exception:
+                    brand, model, year = None, None, None
+
+                try:
+                    cond_sel = 'small.badge.badge-pill.badge-primary.ml-2'
+                    condition = container.find_element(By.CSS_SELECTOR, cond_sel).text.split()[-1]
+                except Exception:
+                    condition = None
+
+                try:
+                    p_sel = 'h3.listing-card__header__price.font-weight-bold.text-uppercase.mb-0'
+                    price_text = container.find_element(By.CSS_SELECTOR, p_sel).text
+                    price = ''.join(price_text.split()[:-2])
+                except Exception:
+                    price = None
+
+                try:
+                    m_el = container.find_element(By.CSS_SELECTOR, " .icon-road-perspective")
+                    mileage = m_el.find_element(By.XPATH, '../..').text.split()[0]
+                except Exception:
+                    mileage = None
+
+                try:
+                    t_el = container.find_element(By.CSS_SELECTOR, " .icon-gear-icon")
+                    transmission = t_el.find_element(By.XPATH, '../..').text
+                except Exception:
+                    transmission = None
+
+                try:
+                    f_el = container.find_element(By.CSS_SELECTOR, " .icon-fuel")
+                    fuel_type = f_el.find_element(By.XPATH, '../..').text
+                except Exception:
+                    fuel_type = None
+
+                try:
+                    own_text = container.find_element(By.CSS_SELECTOR, 'p.time-author.m-0').text
+                    owner = ' '.join(own_text.split()[1:])
+                except Exception:
+                    owner = None
+
+                try:
+                    image_url = container.find_element(By.CSS_SELECTOR, 'img').get_attribute('src')
+                except Exception:
+                    image_url = None
+
+                try:
+                    c_sel = 'h4.listing-card__header__category.font-weight-lighter.mb-1'
+                    raw_cat = container.find_element(By.CSS_SELECTOR, c_sel).text
+                    vehile_category = raw_cat.replace(condition if condition else '', '').strip()
+                except Exception:
+                    vehile_category = None
+
+                all_data.append({
+                    'brand': brand, 'model': model, 'year': year, 'condition': condition,
+                    'price': price, 'mileage': mileage, 'transmission': transmission,
+                    'fuel_type': fuel_type, 'Owner': owner, 'image_url': image_url,
+                    'vehile_category': vehile_category
+                })
+            progress_bar.progress(
+                (idx +
