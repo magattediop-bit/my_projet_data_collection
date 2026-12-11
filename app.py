@@ -260,8 +260,8 @@ with st.sidebar:
     )
     st.markdown("---")
     st.markdown("### 📌 Data Sources")
-    st.markdown("• **Source 1:** **dakar-auto.com**")
-    st.markdown("• **Source 2:** **gaaraas.com**")
+    st.markdown("• **Source 1:** `dakar-auto.com`")
+    st.markdown("• **Source 2:** `gaaraas.com`")
     st.markdown("• **Engine:** Selenium + SQLite")
 
 st.markdown("""
