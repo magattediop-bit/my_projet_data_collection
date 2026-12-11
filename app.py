@@ -48,6 +48,7 @@ st.markdown("""
 
 DB_PATH = "auto_market.db"
 
+
 def init_db():
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
@@ -78,10 +79,12 @@ def init_db():
 
     conn.close()
 
+
 def save_to_db(df, table_name, mode="append"):
     conn = sqlite3.connect(DB_PATH)
     df.to_sql(table_name, conn, if_exists=mode, index=False)
     conn.close()
+
 
 def load_from_db(table_name):
     conn = sqlite3.connect(DB_PATH)
@@ -89,7 +92,9 @@ def load_from_db(table_name):
     conn.close()
     return df
 
+
 init_db()
+
 
 def get_driver():
     opts = Options()
@@ -98,69 +103,4 @@ def get_driver():
     opts.add_argument("--disable-dev-shm-usage")
     opts.add_argument("--disable-gpu")
     opts.add_argument("--window-size=1920,1080")
-    if os.path.exists("/usr/bin/chromium"):
-        opts.binary_location = "/usr/bin/chromium"
-        return webdriver.Chrome(service=Service("/usr/bin/chromedriver"), options=opts)
-    return webdriver.Chrome(options=opts)
-
-def clean_dakar_auto(df):
-    if df.empty:
-        return df
-    df.columns = [col.strip() for col in df.columns]
-    df = df.drop_duplicates()
-    for col in ['year', 'price', 'mileage']:
-        df[col] = pd.to_numeric(df[col], errors='coerce')
-    if df['price'].isnull().any():
-        df['price'] = df['price'].fillna(df['price'].median())
-    if df['mileage'].isnull().any():
-        df['mileage'] = df['mileage'].fillna(df['mileage'].median())
-    if df['year'].isnull().any():
-        df['year'] = df['year'].fillna(df['year'].median()).astype(int)
-    return df.reset_index(drop=True)
-
-def clean_gaaraas(df):
-    if df.empty:
-        return df
-    df.columns = [col.strip() for col in df.columns]
-    df = df.drop_duplicates()
-    for col in ['price', 'mileage']:
-        df[col] = pd.to_numeric(df[col], errors='coerce')
-    if df['price'].isnull().any():
-        df['price'] = df['price'].fillna(df['price'].median())
-    if df['mileage'].isnull().any():
-        df['mileage'] = df['mileage'].fillna(df['mileage'].median())
-    return df.reset_index(drop=True)
-
-def scrape_dakar_auto(start_page, end_page, progress_bar):
-    driver = get_driver()
-    all_data = []
-    total_pages = end_page - start_page + 1
-    try:
-        for idx, page in enumerate(range(start_page, end_page + 1)):
-            driver.get(f"https://dakar-auto.com/senegal/voitures-4?&page={page}")
-            time.sleep(1.5)
-            containers = driver.find_elements(By.CSS_SELECTOR, 'div.listings-cards__list-item.mb-md-3.mb-3')
-            for container in containers:
-                try:
-                    parts = container.find_element(By.CSS_SELECTOR, 'h2 a').get_attribute('title').split()
-                    brand, model, year = parts[0], parts[1:-1][0], parts[-1]
-                except Exception:
-                    brand, model, year = None, None, None
-                try:
-                    condition = container.find_element(By.CSS_SELECTOR, 'small.badge.badge-pill.badge-primary.ml-2').text.split()[-1]
-                except Exception:
-                    condition = None
-                try:
-                    price = ''.join(container.find_element(By.CSS_SELECTOR, 'h3.listing-card__header__price.font-weight-bold.text-uppercase.mb-0').text.split()[:-2])
-                except Exception:
-                    price = None
-                try:
-                    mileage = container.find_element(By.CSS_SELECTOR, " .icon-road-perspective").find_element(By.XPATH, '../..').text.split()[0]
-                except Exception:
-                    mileage = None
-                try:
-                    transmission = container.find_element(By.CSS_SELECTOR, " .icon-gear-icon").find_element(By.XPATH, '../..').text
-                except Exception:
-                    transmission = None
-                try:
-                    fuel_type = container.find_element(By.
+    if os.path
